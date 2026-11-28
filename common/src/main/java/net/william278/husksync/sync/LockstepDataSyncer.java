@@ -60,6 +60,12 @@ public class LockstepDataSyncer extends DataSyncer {
                 return false;
             }
 
+            // If this server is still saving their data (e.g. they rejoined straight after quitting), wait for it,
+            // or they'd get an older snapshot (e.g. from a world save) left on Redis or the database instead
+            if (hasPendingSave(user)) {
+                return false;
+            }
+
             // If they are checked in - or checked out on *this* server - we can apply their latest data
             getRedis().setUserCheckedOut(user, true);
             final Optional<DataSnapshot.Packed> redisData = getRedis().getUserData(user);
@@ -78,14 +84,14 @@ public class LockstepDataSyncer extends DataSyncer {
     public void syncSaveUserData(@NotNull OnlineUser onlineUser) {
         takeSnapshotAndSave(
                 onlineUser, DataSnapshot.SaveCause.DISCONNECT,
+                this::setRedisSnapshot,
                 (user, data) -> {
-                    if (!getRedis().setUserData(user, data)) {
-                        // Cached Redis snapshot may be stale, so clear the LATEST_SNAPSHOT key
-                        // Next login uses a database snapshot, see applyLatestSnapshot()
-                        getRedis().clearUserData(user);
+                    // Check them in once saved to the database too, so a server that waits for this can read either.
+                    // Unless they've rejoined this server meanwhile, as that session has them checked out and locked
+                    if (plugin.getDisconnectingPlayers().contains(user.getUuid())) {
+                        getRedis().setUserCheckedOut(user, false);
+                        plugin.unlockPlayer(user.getUuid());
                     }
-                    getRedis().setUserCheckedOut(user, false);
-                    plugin.unlockPlayer(user.getUuid());
                 }
         );
     }

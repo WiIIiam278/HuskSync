@@ -143,19 +143,23 @@ public abstract class DataSyncer {
      * @since 4.1.0
      */
     public CompletableFuture<Void> saveCurrentUserData(@NotNull OnlineUser onlineUser, @NotNull DataSnapshot.SaveCause cause) {
-        final BiConsumer<User, DataSnapshot.Packed> after = (user, data) -> {
-            if (!getRedis().setUserData(user, data) && isShutdownCritical(data.getSaveCause())) {
-                // Fresh snapshot couldn't be confirmed on Redis, drop the stale LATEST_SNAPSHOT key
-                // Next login will use the verified database snapshot, to avoid any item duplication
-                getRedis().clearUserData(user);
-            }
-        };
         // Disconnect and shutdown saves can happen as the server stops, so take the snapshot on this thread now
         if (isShutdownCritical(cause)) {
-            return takeSnapshotAndSave(onlineUser, cause, after);
+            return takeSnapshotAndSave(onlineUser, cause, this::setRedisSnapshot, null);
         }
         // Any other saves can take their snapshot on the HuskSync save thread
-        return runTrackedAsync(onlineUser, () -> saveData(onlineUser, onlineUser.createSnapshot(cause), after));
+        return runTrackedAsync(onlineUser, () -> saveData(onlineUser, onlineUser.createSnapshot(cause),
+                (user, data) -> getRedis().setUserData(user, data)));
+    }
+
+    // Sets a user's latest snapshot on Redis, before it's saved to the database, so the next server can use it at once
+    // rather than an older snapshot still on Redis (e.g. from a world save), whatever the database's write speed
+    protected void setRedisSnapshot(@NotNull User user, @NotNull DataSnapshot.Packed data) {
+        if (!getRedis().setUserData(user, data)) {
+            // Fresh snapshot couldn't be confirmed on Redis, drop the stale LATEST_SNAPSHOT key
+            // Next login will use the database snapshot (see applyLatestSnapshot), to avoid any item duplication
+            getRedis().clearUserData(user);
+        }
     }
 
     // TODO - consider making these various 'save' method names and their flow clearer for future maintainers
@@ -181,6 +185,15 @@ public abstract class DataSyncer {
     protected CompletableFuture<Void> takeSnapshotAndSave(@NotNull OnlineUser onlineUser,
                                                           @NotNull DataSnapshot.SaveCause cause,
                                                           @Nullable BiConsumer<User, DataSnapshot.Packed> after) {
+        return takeSnapshotAndSave(onlineUser, cause, null, after);
+    }
+
+    // As above, also running beforeDatabase (e.g. a Redis write) once any DataSaveEvent has fired, before the database
+    // write. Not called if the event is cancelled
+    protected CompletableFuture<Void> takeSnapshotAndSave(@NotNull OnlineUser onlineUser,
+                                                          @NotNull DataSnapshot.SaveCause cause,
+                                                          @Nullable BiConsumer<User, DataSnapshot.Packed> beforeDatabase,
+                                                          @Nullable BiConsumer<User, DataSnapshot.Packed> after) {
         final DataSnapshot.Packed data;
         final boolean eventFired;
         final boolean cancelled;
@@ -200,9 +213,9 @@ public abstract class DataSyncer {
         // event is due (e.g. shutdown saves), or first dispatches an event that couldn't be fired on the calling thread
         return runTrackedAsync(onlineUser, () -> {
             if (eventFired) {
-                addSnapshotToDatabase(onlineUser, data, after);
+                addSnapshotToDatabase(onlineUser, data, beforeDatabase, after);
             } else {
-                saveData(onlineUser, data, after); // saveData() will fire the event, if it should be fired
+                saveData(onlineUser, data, beforeDatabase, after); // saveData() fires the event, if it should
             }
         });
     }
@@ -223,13 +236,20 @@ public abstract class DataSyncer {
     @Blocking
     public void saveData(@NotNull User user, @NotNull DataSnapshot.Packed data,
                          @Nullable BiConsumer<User, DataSnapshot.Packed> after) {
+        saveData(user, data, null, after);
+    }
+
+    @Blocking
+    private void saveData(@NotNull User user, @NotNull DataSnapshot.Packed data,
+                          @Nullable BiConsumer<User, DataSnapshot.Packed> beforeDatabase,
+                          @Nullable BiConsumer<User, DataSnapshot.Packed> after) {
         if (!shouldFireDataSaveEvent(data)) {
-            addSnapshotToDatabase(user, data, after);
+            addSnapshotToDatabase(user, data, beforeDatabase, after);
             return;
         }
         plugin.fireEvent(
                 plugin.getDataSaveEvent(user, data),
-                (event) -> addSnapshotToDatabase(user, data, after)
+                (event) -> addSnapshotToDatabase(user, data, beforeDatabase, after)
         );
     }
 
@@ -255,10 +275,14 @@ public abstract class DataSyncer {
         saveData(user, data, null);
     }
 
-    // Adds a snapshot to the database and runs the after consumer
+    // Runs the beforeDatabase consumer, adds a snapshot to the database, then runs the after consumer
     @Blocking
     private void addSnapshotToDatabase(@NotNull User user, @NotNull DataSnapshot.Packed data,
+                                       @Nullable BiConsumer<User, DataSnapshot.Packed> beforeDatabase,
                                        @Nullable BiConsumer<User, DataSnapshot.Packed> after) {
+        if (beforeDatabase != null) {
+            beforeDatabase.accept(user, data);
+        }
         plugin.debug(String.format("[%s] Saving data (save cause: %s, timestamp: %s, id: %s)",
                 user.getName(), data.getSaveCause(), data.getTimestamp(), data.getId()));
         persistSnapshot(user, data);
@@ -433,6 +457,11 @@ public abstract class DataSyncer {
         pendingSaves.put(future, user);
         future.whenComplete((v, t) -> pendingSaves.remove(future));
         return future;
+    }
+
+    // Whether this server is still saving a user's data, e.g. for a player who rejoined before their quit save finished
+    protected boolean hasPendingSave(@NotNull User user) {
+        return pendingSaves.values().stream().anyMatch(saving -> saving.getUuid().equals(user.getUuid()));
     }
 
     /**
