@@ -5,7 +5,7 @@ plugins {
 dependencies {
     api 'commons-io:commons-io:2.22.0'
     api 'net.william278:mapdataapi:2.0'
-    api 'org.json:json:20250517'
+    api 'org.json:json:20260814'
     api 'com.google.code.gson:gson:2.14.0'
     api 'com.fatboyindustrial.gson-javatime-serialisers:gson-javatime-serialisers:1.1.2'
     api 'de.exlll:configlib-yaml:4.8.1'
