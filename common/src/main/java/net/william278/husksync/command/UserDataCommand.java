@@ -217,13 +217,11 @@ public class UserDataCommand extends PluginCommand {
     private CommandProvider view() {
         return (sub) -> {
             sub.addSyntax((ctx) -> {
-                final User user = ctx.getArgument("username", User.class);
                 final UUID version = ctx.getArgument("version", UUID.class);
-                viewSnapshot(user(sub, ctx), user, version);
+                findUser(sub, ctx).ifPresent(user -> viewSnapshot(user(sub, ctx), user, version));
             }, user("username"), versionUuid());
             sub.addSyntax((ctx) -> {
-                final User user = ctx.getArgument("username", User.class);
-                viewLatestSnapshot(user(sub, ctx), user);
+                findUser(sub, ctx).ifPresent(user -> viewLatestSnapshot(user(sub, ctx), user));
             }, user("username"));
         };
     }
@@ -232,13 +230,11 @@ public class UserDataCommand extends PluginCommand {
     private CommandProvider list() {
         return (sub) -> {
             sub.addSyntax((ctx) -> {
-                final User user = ctx.getArgument("username", User.class);
-                listSnapshots(user(sub, ctx), user, 1);
+                findUser(sub, ctx).ifPresent(user -> listSnapshots(user(sub, ctx), user, 1));
             }, user("username"));
             sub.addSyntax((ctx) -> {
-                final User user = ctx.getArgument("username", User.class);
                 final int page = ctx.getArgument("page", Integer.class);
-                listSnapshots(user(sub, ctx), user, page);
+                findUser(sub, ctx).ifPresent(user -> listSnapshots(user(sub, ctx), user, page));
             }, user("username"), BaseCommand.intNum("page", 1));
         };
     }
@@ -246,9 +242,8 @@ public class UserDataCommand extends PluginCommand {
     @NotNull
     private CommandProvider delete() {
         return (sub) -> sub.addSyntax((ctx) -> {
-            final User user = ctx.getArgument("username", User.class);
             final UUID version = ctx.getArgument("version", UUID.class);
-            deleteSnapshot(user(sub, ctx), user, version);
+            findUser(sub, ctx).ifPresent(user -> deleteSnapshot(user(sub, ctx), user, version));
         }, user("username"), versionUuid());
     }
 
@@ -263,18 +258,16 @@ public class UserDataCommand extends PluginCommand {
     @NotNull
     private CommandProvider restore() {
         return (sub) -> sub.addSyntax((ctx) -> {
-            final User user = ctx.getArgument("username", User.class);
             final UUID version = ctx.getArgument("version", UUID.class);
-            restoreSnapshot(user(sub, ctx), user, version);
+            findUser(sub, ctx).ifPresent(user -> restoreSnapshot(user(sub, ctx), user, version));
         }, user("username"), versionUuid());
     }
 
     @NotNull
     private CommandProvider pin() {
         return (sub) -> sub.addSyntax((ctx) -> {
-            final User user = ctx.getArgument("username", User.class);
             final UUID version = ctx.getArgument("version", UUID.class);
-            pinSnapshot(user(sub, ctx), user, version);
+            findUser(sub, ctx).ifPresent(user -> pinSnapshot(user(sub, ctx), user, version));
         }, user("username"), versionUuid());
     }
 
@@ -282,9 +275,8 @@ public class UserDataCommand extends PluginCommand {
     private CommandProvider dump() {
         return (sub) -> {
             sub.addSyntax((ctx) -> {
-                final User user = ctx.getArgument("username", User.class);
                 final CommandUser executor = user(sub, ctx);
-                plugin.getRedisManager()
+                findUser(sub, ctx).ifPresent(user -> plugin.getRedisManager()
                         .getOnlineUserData(UUID.randomUUID(), user, DataSnapshot.SaveCause.DUMP_COMMAND)
                         .thenAccept((data) -> data
                                 .or(() -> plugin.getDatabase().getLatestSnapshot(user))
@@ -292,13 +284,12 @@ public class UserDataCommand extends PluginCommand {
                                         (s) -> dumpSnapshot(executor, user, s, DumpType.WEB),
                                         () -> plugin.getLocales().getLocale("error_no_data_to_display")
                                                 .ifPresent(executor::sendMessage)
-                                ));
+                                )));
             }, user("username"));
             sub.addSyntax((ctx) -> {
-                final User user = ctx.getArgument("username", User.class);
                 final UUID version = ctx.getArgument("version", UUID.class);
                 final DumpType type = ctx.getArgument("type", DumpType.class);
-                dumpSnapshot(user(sub, ctx), user, version, type);
+                findUser(sub, ctx).ifPresent(user -> dumpSnapshot(user(sub, ctx), user, version, type));
             }, user("username"), versionUuid(), dumpType());
         };
     }
