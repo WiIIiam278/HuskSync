@@ -36,6 +36,7 @@ import java.time.OffsetDateTime;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
@@ -80,6 +81,7 @@ public abstract class DataSyncer {
 
     protected final HuskSync plugin;
     private final Map<CompletableFuture<Void>, User> pendingSaves = new ConcurrentHashMap<>();
+    private final Map<UUID, SaveLock> saveLocks = new ConcurrentHashMap<>();
 
     // Runs any tracked saves immediately, so that saves made as the server stops can still complete.
     // Server scheduler risks data loss if the server stops before starting tasks on the next tick.
@@ -135,7 +137,8 @@ public abstract class DataSyncer {
      * for it to complete during shutdown, rather than losing it if the plugin disables mid-save
      * <p>
      * Disconnect and shutdown saves take their snapshot on the calling thread in ({@link
-     * #takeSnapshotAndSave}), so they aren't lost if the server stops straight afterwards.
+     * #takeSnapshotAndSave}), so they aren't lost if the server stops straight afterwards. Other
+     * saves are dropped if a user disconnects before they're written, as these saves are newer.
      *
      * @param onlineUser the user to save data for
      * @param cause      the save cause
@@ -155,7 +158,8 @@ public abstract class DataSyncer {
             return takeSnapshotAndSave(onlineUser, cause, after);
         }
         // Any other saves can take their snapshot on the HuskSync save thread
-        return runTrackedAsync(onlineUser, () -> saveData(onlineUser, onlineUser.createSnapshot(cause), after));
+        // N.B. these other saves can be dropped if the user disconnects first
+        return runTrackedAsync(onlineUser, () -> saveData(onlineUser, onlineUser.createSnapshot(cause), after, true));
     }
 
     // TODO - consider making these various 'save' method names and their flow clearer for future maintainers
@@ -200,7 +204,7 @@ public abstract class DataSyncer {
         // event is due (e.g. shutdown saves), or first dispatches an event that couldn't be fired on the calling thread
         return runTrackedAsync(onlineUser, () -> {
             if (eventFired) {
-                addSnapshotToDatabase(onlineUser, data, after);
+                addSnapshotToDatabase(onlineUser, data, after, false);
             } else {
                 saveData(onlineUser, data, after); // saveData() will fire the event, if it should be fired
             }
@@ -223,13 +227,19 @@ public abstract class DataSyncer {
     @Blocking
     public void saveData(@NotNull User user, @NotNull DataSnapshot.Packed data,
                          @Nullable BiConsumer<User, DataSnapshot.Packed> after) {
+        saveData(user, data, after, false);
+    }
+
+    @Blocking
+    private void saveData(@NotNull User user, @NotNull DataSnapshot.Packed data,
+                          @Nullable BiConsumer<User, DataSnapshot.Packed> after, boolean dropIfDisconnected) {
         if (!shouldFireDataSaveEvent(data)) {
-            addSnapshotToDatabase(user, data, after);
+            addSnapshotToDatabase(user, data, after, dropIfDisconnected);
             return;
         }
         plugin.fireEvent(
                 plugin.getDataSaveEvent(user, data),
-                (event) -> addSnapshotToDatabase(user, data, after)
+                (event) -> addSnapshotToDatabase(user, data, after, dropIfDisconnected)
         );
     }
 
@@ -255,15 +265,47 @@ public abstract class DataSyncer {
         saveData(user, data, null);
     }
 
-    // Adds a snapshot to the database and runs the after consumer
+    // Adds a snapshot to the database and runs the after consumer, one at a time for each user. 
+    // The save gets dropped if the user has left by its turn, as the save made then is newer.
     @Blocking
     private void addSnapshotToDatabase(@NotNull User user, @NotNull DataSnapshot.Packed data,
-                                       @Nullable BiConsumer<User, DataSnapshot.Packed> after) {
-        plugin.debug(String.format("[%s] Saving data (save cause: %s, timestamp: %s, id: %s)",
-                user.getName(), data.getSaveCause(), data.getTimestamp(), data.getId()));
-        persistSnapshot(user, data);
-        if (after != null) {
-            after.accept(user, data);
+                                       @Nullable BiConsumer<User, DataSnapshot.Packed> after, boolean dropIfDisconnected) {
+        runWithSaveLock(user, () -> {
+            if (dropIfDisconnected && hasDisconnected(user)) {
+                plugin.debug(String.format("[%s] Dropped a save as they've left (save cause: %s, timestamp: %s)",
+                        user.getName(), data.getSaveCause(), data.getTimestamp()));
+                return;
+            }
+            plugin.debug(String.format("[%s] Saving data (save cause: %s, timestamp: %s, id: %s)",
+                    user.getName(), data.getSaveCause(), data.getTimestamp(), data.getId()));
+            persistSnapshot(user, data);
+            if (dropIfDisconnected && hasDisconnected(user)) {
+                plugin.debug(String.format("[%s] Not setting Redis data as they've left (save cause: %s)",
+                        user.getName(), data.getSaveCause()));
+                return;
+            }
+            if (after != null) {
+                after.accept(user, data);
+            }
+        });
+    }
+
+    // Whether a user has left, or is locked while their data is saved (i.e. disconnect or server shutdown)
+    private boolean hasDisconnected(@NotNull User user) {
+        return plugin.getDisconnectingPlayers().contains(user.getUuid()) || plugin.isLocked(user.getUuid());
+    }
+
+    // Run a save holding the user's save lock, which is removed once none of their saves are using it
+    @Blocking
+    private void runWithSaveLock(@NotNull User user, @NotNull Runnable save) {
+        final SaveLock lock = saveLocks.compute(user.getUuid(),
+                (uuid, held) -> held == null ? new SaveLock() : held.share());
+        try {
+            synchronized (lock) {
+                save.run();
+            }
+        } finally {
+            saveLocks.computeIfPresent(user.getUuid(), (uuid, held) -> held.release() ? null : held);
         }
     }
 
@@ -479,6 +521,21 @@ public abstract class DataSyncer {
     @NotNull
     protected Database getDatabase() {
         return plugin.getDatabase();
+    }
+
+    // A user's save lock. Counts the saves holding or waiting for it
+    private static final class SaveLock {
+        private int saves = 1;
+
+        @NotNull
+        private SaveLock share() {
+            saves++;
+            return this;
+        }
+
+        private boolean release() {
+            return --saves == 0;
+        }
     }
 
     /**
