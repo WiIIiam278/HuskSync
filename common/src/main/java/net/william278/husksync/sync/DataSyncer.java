@@ -157,8 +157,8 @@ public abstract class DataSyncer {
         if (isShutdownCritical(cause)) {
             return takeSnapshotAndSave(onlineUser, cause, after);
         }
-        // Any other saves can take a snapshot on the HuskSync save thread
-        // N.B. these other saves are dropped if the user disconnects first
+        // Any other saves can take their snapshot on the HuskSync save thread
+        // N.B. these other saves can be dropped if the user disconnects first
         return runTrackedAsync(onlineUser, () -> saveData(onlineUser, onlineUser.createSnapshot(cause), after, true));
     }
 
@@ -265,7 +265,7 @@ public abstract class DataSyncer {
         saveData(user, data, null);
     }
 
-    // Adds a snapshot to the database and runs the after consumer, one save at a time for each user. 
+    // Adds a snapshot to the database and runs the after consumer, one at a time for each user. 
     // The save gets dropped if the user has left by its turn, as the save made then is newer.
     @Blocking
     private void addSnapshotToDatabase(@NotNull User user, @NotNull DataSnapshot.Packed data,
@@ -295,7 +295,7 @@ public abstract class DataSyncer {
         return plugin.getDisconnectingPlayers().contains(user.getUuid()) || plugin.isLocked(user.getUuid());
     }
 
-    // Runs a save holding the user's save lock, which is removed once none of their saves are using it
+    // Run a save holding the user's save lock, which is removed once none of their saves are using it
     @Blocking
     private void runWithSaveLock(@NotNull User user, @NotNull Runnable save) {
         final SaveLock lock = saveLocks.compute(user.getUuid(),
