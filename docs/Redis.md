@@ -7,6 +7,23 @@ For the best results, we recommend a Redis server with 1GB of RAM, hosted locall
 
 HuskSync requires Redis and uses it for caching player data when they change server, and for pub/sub messaging to facilitate cross-server admin actions (such as the [`/invsee` command](Commands) to update a player's data on other servers). Check the [[FAQs]] for more details.
 
+### Cached player data
+Whenever HuskSync saves a player's data, such as when they log out of a server, it caches it on Redis in a `husksync:*:latest_snapshot:<uuid>` key, so that the next server they join can apply it straight away.
+
+These keys expire 7 days after they were last saved, and a player whose key has expired has their data loaded from the database instead.
+
+<details>
+<summary>Shortening keys saved by older versions</summary>
+
+Before v4.2.0, these keys were kept for a year, and keys saved before you update to 4.2.0 keep that year-long expiry. Some servers will experience large memory usage if Redis has several thousand keys that are yet to expire.
+
+To make all existing keys expire within 7 days, run this command once all your servers are on v4.2.0, adding connection options (e.g. `-h`, `-p`, `-a`, `-n`) after `redis-cli` if needed. Your Redis and Minecraft servers can stay online while it runs..
+
+```bash
+redis-cli EVAL "local c, n = '0', 0 repeat local r = redis.call('SCAN', c, 'MATCH', 'husksync:*:latest_snapshot:*', 'COUNT', 1000) c = r[1] for _, k in ipairs(r[2]) do if redis.call('TTL', k) > 604800 then n = n + redis.call('EXPIRE', k, 604800) end end until c == '0' return n" 0
+```
+</details>
+
 ## Configuring
 To configure Redis, navigate to your [`config.yml`](Config-File) file and modify the properties under `redis`.
 
