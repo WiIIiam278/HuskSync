@@ -29,13 +29,17 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.server.MapInitializeEvent;
 import org.bukkit.event.world.WorldSaveEvent;
+import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.stream.Collectors;
 
 @Getter
@@ -100,14 +104,31 @@ public class BukkitEventListener extends EventListener implements BukkitJoinEven
 
     @Override
     public void handlePlayerQuit(@NotNull BukkitUser bukkitUser) {
-        final Player player = bukkitUser.getPlayer();
-        final ItemStack itemOnCursor = player.getItemOnCursor();
-        if (!bukkitUser.isLocked() && !itemOnCursor.getType().isAir()) {
-            player.setItemOnCursor(null);
-            player.getWorld().dropItem(player.getLocation(), itemOnCursor);
-            plugin.debug("Dropped " + itemOnCursor + " for " + player.getName() + " on quit");
+        if (!bukkitUser.isLocked()) {
+            returnHeldItems(bukkitUser.getPlayer());
         }
         super.handlePlayerQuit(bukkitUser);
+    }
+
+    // Put items on the cursor or the crafting grid back in the inventory, like closing it, so they get saved.
+    private void returnHeldItems(@NotNull Player player) {
+        final List<ItemStack> items = new ArrayList<>();
+        items.add(player.getItemOnCursor());
+        player.setItemOnCursor(null);
+        final Inventory crafting = player.getOpenInventory().getTopInventory();
+        if (crafting.getType() == InventoryType.CRAFTING) {
+            for (int slot = 1; slot < 5; slot++) {
+                items.add(crafting.getItem(slot));
+                crafting.setItem(slot, null);
+            }
+        }
+        items.removeIf(item -> item == null || item.getType().isAir());
+        if (items.isEmpty()) {
+            return;
+        }
+        plugin.debug("Returning " + items + " to " + player.getName() + "'s inventory on quit");
+        player.getInventory().addItem(items.toArray(ItemStack[]::new)).values()
+                .forEach(item -> player.getWorld().dropItem(player.getLocation(), item));
     }
 
     @Override

@@ -1,7 +1,7 @@
 plugins {
     id 'java'
     id 'net.william278.preprocessor' version '1.0'
-    id 'xyz.jpenilla.run-paper' version '2.3.1'
+    id 'xyz.jpenilla.run-paper' version '3.1.0'
     id 'maven-publish'
 }
 
@@ -25,7 +25,7 @@ dependencies {
     compileOnly 'net.dmulloy2:ProtocolLib:5.4.0'
     compileOnly 'org.projectlombok:lombok:1.18.42'
     compileOnly 'commons-io:commons-io:2.22.0'
-    compileOnly 'org.json:json:20250517'
+    compileOnly 'org.json:json:20260814'
     compileOnly 'de.exlll:configlib-yaml:4.8.1'
     compileOnly 'com.zaxxer:HikariCP:7.1.0'
     compileOnly 'net.william278:DesertWell:2.0.4'

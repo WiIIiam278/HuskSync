@@ -1,11 +1,11 @@
 import org.apache.tools.ant.filters.ReplaceTokens
 
 plugins {
-    id 'com.gradleup.shadow' version '9.5.1'
+    id 'com.gradleup.shadow' version '9.6.1'
     id 'net.neoforged.licenser' version '0.7.5' apply false
     id 'gg.essential.loom' apply false
     id 'gg.essential.multi-version.root' apply false
-    id 'org.ajoberstar.grgit' version '5.3.2'
+    id 'org.ajoberstar.grgit' version '5.3.3'
     id 'maven-publish'
     id 'java'
 }
@@ -70,7 +70,7 @@ allprojects {
     apply plugin: 'java'
 
     compileJava.options.encoding = 'UTF-8'
-    compileJava.options.release.set 17
+    compileJava.options.release.set 21
     javadoc.options.encoding = 'UTF-8'
     javadoc.options.addStringOption('Xdoclint:none', '-quiet')
     javadoc.options.tags = ['apiNote:a:API Note:', 'implNote:a:Implementation Note:']

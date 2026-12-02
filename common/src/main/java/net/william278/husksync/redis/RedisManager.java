@@ -335,7 +335,7 @@ public class RedisManager implements RedisPubSubListener<byte[], byte[]> {
                     return true;
                 }
             }
-            connection.sync().setex(key, RedisKeyType.TTL_1_YEAR, data.asBytes(plugin));
+            connection.sync().setex(key, RedisKeyType.TTL_7_DAYS, data.asBytes(plugin));
             plugin.debug(String.format("[%s] Set %s key on Redis (cause: %s, timestamp: %s)",
                     user.getName(), RedisKeyType.LATEST_SNAPSHOT, data.getSaveCause(), data.getTimestamp()));
             return true;
@@ -372,18 +372,36 @@ public class RedisManager implements RedisPubSubListener<byte[], byte[]> {
         plugin.getSettings().getRedis().getCredentials().getMaxRetries());
     }
 
+    // Deletes a checkout key only if it names this server (ARGV[1]), and returns the server it named
+    private static final String CHECK_IN_SCRIPT = """
+            local holder = redis.call('GET', KEYS[1])
+            if holder == ARGV[1] then
+                redis.call('DEL', KEYS[1])
+            end
+            return holder""";
+
     @Blocking
     public void setUserCheckedOut(@NotNull User user, boolean checkedOut) {
         tryExecute(connection -> {
             final String key = getKeyString(RedisKeyType.DATA_CHECKOUT, user.getUuid(), clusterId);
+            final byte[] serverName = plugin.getServerName().getBytes(StandardCharsets.UTF_8);
             if (checkedOut) {
-                connection.sync().set(
-                        key.getBytes(StandardCharsets.UTF_8),
-                        plugin.getServerName().getBytes(StandardCharsets.UTF_8));
+                connection.sync().set(key.getBytes(StandardCharsets.UTF_8), serverName);
             } else {
-                if (connection.sync().del(key.getBytes(StandardCharsets.UTF_8)) == 0) {
+                // Only check in this server's checkout. Another server may have checked them out as soon as this one
+                // released them (e.g. before a late check-in petition), and deleting that would let a third server
+                // apply an older snapshot while their data is still being saved
+                final byte[] holder = connection.sync().eval(CHECK_IN_SCRIPT, ScriptOutputType.VALUE,
+                        new byte[][]{key.getBytes(StandardCharsets.UTF_8)}, serverName);
+                if (holder == null) {
                     plugin.debug(String.format("[%s] %s key not set on Redis when attempting removal (%s)",
                             user.getName(), RedisKeyType.DATA_CHECKOUT, key));
+                    return null;
+                }
+                if (!Arrays.equals(holder, serverName)) {
+                    plugin.debug(String.format("[%s] %s key held by %s, not removing it from Redis (%s)",
+                            user.getName(), RedisKeyType.DATA_CHECKOUT, new String(holder, StandardCharsets.UTF_8),
+                            key));
                     return null;
                 }
             }
