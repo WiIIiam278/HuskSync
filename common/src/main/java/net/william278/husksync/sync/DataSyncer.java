@@ -81,7 +81,6 @@ public abstract class DataSyncer {
 
     protected final HuskSync plugin;
     private final Map<CompletableFuture<Void>, User> pendingSaves = new ConcurrentHashMap<>();
-    // Locks held while saving each user's data, so their saves write one at a time (see #addSnapshotToDatabase)
     private final Map<UUID, SaveLock> saveLocks = new ConcurrentHashMap<>();
 
     // Runs any tracked saves immediately, so that saves made as the server stops can still complete.
