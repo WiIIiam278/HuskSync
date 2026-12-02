@@ -74,6 +74,14 @@ public class LockstepDataSyncer extends DataSyncer {
         });
     }
 
+    // Check out playerdata after giving up on another server's checkout (e.g. a player who quit while syncing). 
+    // Otherwise the next server won't wait for the previous one to save, and may load their older data instead.
+    @Override
+    protected void setUserFromDatabaseAfterTimeout(@NotNull OnlineUser user) {
+        getRedis().setUserCheckedOut(user, true);
+        super.setUserFromDatabaseAfterTimeout(user);
+    }
+
     @Override
     public void syncSaveUserData(@NotNull OnlineUser onlineUser) {
         takeSnapshotAndSave(
