@@ -335,7 +335,7 @@ public class RedisManager implements RedisPubSubListener<byte[], byte[]> {
                     return true;
                 }
             }
-            connection.sync().setex(key, RedisKeyType.TTL_1_YEAR, data.asBytes(plugin));
+            connection.sync().setex(key, RedisKeyType.TTL_7_DAYS, data.asBytes(plugin));
             plugin.debug(String.format("[%s] Set %s key on Redis (cause: %s, timestamp: %s)",
                     user.getName(), RedisKeyType.LATEST_SNAPSHOT, data.getSaveCause(), data.getTimestamp()));
             return true;
