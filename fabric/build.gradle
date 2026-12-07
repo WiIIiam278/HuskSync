@@ -37,7 +37,7 @@ dependencies {
     implementation include("io.lettuce:lettuce-core:$lettuce_version")
     implementation include("redis.clients.authentication:redis-authx-core:0.2.0") // Redis dep
     implementation include('org.apache.commons:commons-pool2:2.13.1') // Redis dep
-    implementation include("io.projectreactor:reactor-core:3.6.6") // Redis dep required by Lettuce at runtime
+    implementation include("io.projectreactor:reactor-core:3.9.0") // Redis dep required by Lettuce at runtime
     implementation include("org.reactivestreams:reactive-streams:1.0.4") // Redis dep required by reactor-core
 
     compileOnly 'net.william278:DesertWell:2.0.4'
