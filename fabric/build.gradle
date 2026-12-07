@@ -42,9 +42,9 @@ dependencies {
 
     compileOnly 'net.william278:DesertWell:2.0.4'
     compileOnly 'org.jetbrains:annotations:26.1.0'
-    compileOnly 'org.projectlombok:lombok:1.18.42'
+    compileOnly 'org.projectlombok:lombok:1.18.48'
 
-    annotationProcessor 'org.projectlombok:lombok:1.18.42'
+    annotationProcessor 'org.projectlombok:lombok:1.18.48'
 
     implementation include(project(path: ":common"))
     commonProject.configurations.api.dependencies.each { dependency ->

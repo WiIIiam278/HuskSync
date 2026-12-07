@@ -23,7 +23,7 @@ dependencies {
     compileOnly "io.papermc.paper:paper-api:${paper_api_version}"
     compileOnly 'com.github.retrooper:packetevents-spigot:2.14.0'
     compileOnly 'net.dmulloy2:ProtocolLib:5.4.0'
-    compileOnly 'org.projectlombok:lombok:1.18.42'
+    compileOnly 'org.projectlombok:lombok:1.18.48'
     compileOnly 'commons-io:commons-io:2.22.0'
     compileOnly 'org.json:json:20260814'
     compileOnly 'de.exlll:configlib-yaml:4.8.1'
@@ -33,7 +33,7 @@ dependencies {
     compileOnly "io.lettuce:lettuce-core:$lettuce_version"
     compileOnly "org.apache.commons:commons-pool2:$commons_pool_version"
 
-    annotationProcessor 'org.projectlombok:lombok:1.18.42'
+    annotationProcessor 'org.projectlombok:lombok:1.18.48'
 }
 
 processResources {
