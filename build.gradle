@@ -1,3 +1,6 @@
+import net.fabricmc.loom.configuration.providers.minecraft.library.LibraryProcessor
+import net.fabricmc.loom.configuration.providers.minecraft.library.LibraryProcessorManager
+import net.fabricmc.loom.configuration.providers.minecraft.library.processors.LWJGL3UpgradeLibraryProcessor
 import org.apache.tools.ant.filters.ReplaceTokens
 
 plugins {
@@ -148,6 +151,9 @@ subprojects {
             // Minecraft 26.1+ isn't obfuscated, Loom doesn't need to remap them
             ext.unobfuscated = isUnobfuscated(project)
             apply plugin: unobfuscated ? 'gg.essential.loom-no-remap' : 'gg.essential.loom'
+            if (unobfuscated) {
+                skipLwjglUpgrade(project)
+            }
         }
     }
 
@@ -258,4 +264,20 @@ def versionMetadata() {
 // Whether a project targets Minecraft 26.1 or newer, which is no longer obfuscated
 static boolean isUnobfuscated(Project project) {
     return Integer.parseInt(project.name.split('\\.')[0]) >= 26
+}
+
+// Loom currently can't parse unexpected LWJGL versions like "3.4.3-mojang"
+// TODO: Remove this when Loom supports these versions for MC 26.4+
+static void skipLwjglUpgrade(Project project) {
+    project.loom.libraryProcessors.set(LibraryProcessorManager.DEFAULT_LIBRARY_PROCESSORS.collect { factory ->
+        { platform, context ->
+            def processor = factory.apply(platform, context)
+            processor instanceof LWJGL3UpgradeLibraryProcessor ? new LibraryProcessor(platform, context) {
+                @Override
+                LibraryProcessor.ApplicationResult getApplicationResult() {
+                    return LibraryProcessor.ApplicationResult.DONT_APPLY
+                }
+            } : processor
+        } as LibraryProcessorManager.LibraryProcessorFactory
+    })
 }
