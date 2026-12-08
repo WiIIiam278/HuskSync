@@ -374,7 +374,9 @@ public interface BukkitMapHandler {
     }
 
     private void renderMapView(@NotNull MapView view, @NotNull MapData canvasData) {
-        view.getRenderers().clear();
+        for (MapRenderer renderer : new ArrayList<>(view.getRenderers())) {
+            view.removeRenderer(renderer);
+        }
         view.addRenderer(new PersistentMapRenderer(canvasData));
         view.setLocked(true);
         view.setScale(MapView.Scale.CLOSEST);
