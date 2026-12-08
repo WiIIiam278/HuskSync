@@ -3,6 +3,7 @@ plugins {
 }
 
 preprocess {
+    def fabric2604 = createNode("26.4", 260400, "official")
     def fabric2603 = createNode("26.3", 260300, "official")
     def fabric2602 = createNode("26.2", 260200, "official")
     def fabric260102 = createNode("26.1.2", 260102, "official")
@@ -14,6 +15,7 @@ preprocess {
     def fabric12101 = createNode("1.21.1", 12101, "yarn")
 
     strictExtraMappings.set(true)
+    fabric2604.link(fabric2603, null)
     fabric2603.link(fabric2602, null)
     fabric2602.link(fabric260102, null)
     fabric260102.link(fabric12111, null)
