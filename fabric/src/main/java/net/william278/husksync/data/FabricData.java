@@ -672,7 +672,13 @@ public abstract class FabricData implements Data {
             instance.getModifiers().forEach(instance::removeModifier);
             instance.setBaseValue(attribute == null ? instance.getValue() : attribute.baseValue());
             if (attribute != null) {
-                //#if MC==12001
+                //#if MC>=260400
+                //$$ attribute.modifiers().forEach(modifier -> instance.addTransientModifier(new AttributeModifier(
+                //$$         Identifier.parse(modifier.name()),
+                //$$         modifier.amount(),
+                //$$         AttributeModifier.Operation.values()[modifier.operation()]
+                //$$ )));
+                //#elseif MC==12001
                 //$$ attribute.modifiers().forEach(modifier -> instance.addPersistentModifier(new EntityAttributeModifier(
                 //$$         modifier.uuid(),
                 //$$         modifier.name(),
