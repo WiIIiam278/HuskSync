@@ -51,6 +51,7 @@ jobs:
             fabric-26.1.2
             fabric-26.2
             fabric-26.3
+            fabric-26.4
             paper-1.21.1
             paper-1.21.4
             paper-1.21.5
@@ -60,6 +61,7 @@ jobs:
             paper-26.1.2
             paper-26.2
             paper-26.3
+            paper-26.4
           distro-groups: |
             fabric
             fabric
@@ -70,6 +72,8 @@ jobs:
             fabric
             fabric
             fabric
+            fabric
+            paper
             paper
             paper
             paper
@@ -89,6 +93,7 @@ jobs:
             Fabric 26.1.2
             Fabric 26.2
             Fabric 26.3
+            Fabric 26.4
             Paper 1.21.1
             Paper 1.21.4
             Paper 1.21.5
@@ -98,6 +103,7 @@ jobs:
             Paper 26.1.2
             Paper 26.2
             Paper 26.3
+            Paper 26.4
           files: |
             target/HuskSync-Fabric-${{ github.event.release.tag_name }}+mc.1.21.1.jar
             target/HuskSync-Fabric-${{ github.event.release.tag_name }}+mc.1.21.4.jar
@@ -108,6 +114,7 @@ jobs:
             target/HuskSync-Fabric-${{ github.event.release.tag_name }}+mc.26.1.2.jar
             target/HuskSync-Fabric-${{ github.event.release.tag_name }}+mc.26.2.jar
             target/HuskSync-Fabric-${{ github.event.release.tag_name }}+mc.26.3.jar
+            target/HuskSync-Fabric-${{ github.event.release.tag_name }}+mc.26.4.jar
             target/HuskSync-Bukkit-${{ github.event.release.tag_name }}+mc.1.21.1.jar
             target/HuskSync-Bukkit-${{ github.event.release.tag_name }}+mc.1.21.4.jar
             target/HuskSync-Bukkit-${{ github.event.release.tag_name }}+mc.1.21.5.jar
@@ -117,3 +124,4 @@ jobs:
             target/HuskSync-Bukkit-${{ github.event.release.tag_name }}+mc.26.1.2.jar
             target/HuskSync-Bukkit-${{ github.event.release.tag_name }}+mc.26.2.jar
             target/HuskSync-Bukkit-${{ github.event.release.tag_name }}+mc.26.3.jar
+            target/HuskSync-Bukkit-${{ github.event.release.tag_name }}+mc.26.4.jar
