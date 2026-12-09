@@ -16,7 +16,7 @@ dependencies {
     modImplementation include("net.kyori:adventure-platform-fabric:${fabric_adventure_platform_version}")
     modImplementation include("me.lucko:fabric-permissions-api:${fabric_permissions_api_version}")
     modImplementation include("eu.pb4:sgui:${fabric_sgui_version}")
-    modImplementation include("net.william278.uniform:uniform-fabric:1.4.0+${findProperty('fabric_uniform_minecraft_version') ?: project.name}")
+    modImplementation include("net.william278.uniform:uniform-fabric:1.4.1+${findProperty('fabric_uniform_minecraft_version') ?: project.name}")
     modImplementation include("net.william278.toilet:toilet-fabric:1.1.2+${findProperty('fabric_toilet_minecraft_version') ?: project.name}")
     modImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
 
