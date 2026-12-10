@@ -360,6 +360,12 @@ public abstract class DataSyncer {
         }
     }
 
+    // Set a user's data from the database, once polling for their data on Redis has timed out
+    @ApiStatus.Internal
+    protected void setUserFromDatabaseAfterTimeout(@NotNull OnlineUser user) {
+        setUserFromDatabase(user);
+    }
+
     /**
      * Apply the latest snapshot data, either from Redis or the database, for a user during sync.
      * <p>
@@ -436,7 +442,7 @@ public abstract class DataSyncer {
             if (plugin.isDisabling() || ticksSoFar > REDIS_SNAPSHOT_MAX_POLL_TICKS) {
                 plugin.debug(String.format("[%s] Redis timed out after %s attempts; setting from database",
                         user.getName(), attempt));
-                setUserFromDatabase(user);
+                setUserFromDatabaseAfterTimeout(user);
                 return;
             }
 

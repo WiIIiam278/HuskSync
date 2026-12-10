@@ -133,6 +133,12 @@ public interface HuskSync extends Task.Supplier, EventDispatcher, ConfigProvider
     @NotNull
     Map<UUID, Map<Identifier, Data>> getPlayerCustomDataStore();
 
+    /**
+     * Get, by player UUID, the serialized data this server couldn't read when it was applied to them
+     */
+    @NotNull
+    Map<UUID, Map<Identifier, String>> getUnreadableData();
+
     @NotNull
     default Map<Identifier, Data> getPlayerCustomDataStore(@NotNull OnlineUser user) {
         if (getPlayerCustomDataStore().containsKey(user.getUuid())) {

@@ -26,6 +26,7 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
 import java.util.logging.Level;
 import java.util.stream.Collectors;
 
@@ -77,7 +78,13 @@ public interface UserDataHolder extends DataHolder {
      */
     @NotNull
     default DataSnapshot.Packed createSnapshot(@NotNull DataSnapshot.SaveCause saveCause) {
-        return DataSnapshot.builder(getPlugin()).data(this.getData()).saveCause(saveCause).buildAndPack();
+        // Data this server couldn't read when it was applied is saved as it was, not as the holder has it here
+        final Map<Identifier, String> unreadable = getPlugin().getUnreadableData().getOrDefault(getUuid(), Map.of());
+        final Map<Identifier, Data> data = this.getData();
+        data.keySet().removeAll(unreadable.keySet());
+        final DataSnapshot.Unpacked snapshot = DataSnapshot.builder(getPlugin()).data(data).saveCause(saveCause).build();
+        snapshot.getUnreadableData().putAll(unreadable);
+        return snapshot.pack(getPlugin());
     }
 
     /**
@@ -137,6 +144,26 @@ public interface UserDataHolder extends DataHolder {
                         getCustomDataStore().put(identifier, entry.getValue());
                     }
                     entry.getValue().apply(this, plugin);
+                }
+
+                // Data this server couldn't read isn't applied, and is saved back as it was. Item containers it
+                // couldn't read are emptied, so the holder can't use this server's own, stale copy meanwhile
+                final Map<Identifier, String> unreadable = new HashMap<>(unpacked.getUnreadableData());
+                unreadable.keySet().removeIf(identifier -> !identifier.isEnabled());
+                for (Identifier identifier : unreadable.keySet()) {
+                    getData(identifier).ifPresent(data -> {
+                        if (data instanceof Data.Items items) {
+                            items.clear();
+                            items.apply(this, plugin);
+                        }
+                    });
+                    plugin.log(Level.WARNING, String.format("%s's %s data couldn't be read on this server, so they "
+                            + "won't have it here, but it will be saved back as it was", getUsername(), identifier));
+                }
+                if (unreadable.isEmpty()) {
+                    plugin.getUnreadableData().remove(getUuid());
+                } else {
+                    plugin.getUnreadableData().put(getUuid(), unreadable);
                 }
             } catch (Throwable e) {
                 plugin.log(Level.SEVERE, String.format("Failed to apply data snapshot to %s", getUsername()), e);
@@ -206,6 +233,9 @@ public interface UserDataHolder extends DataHolder {
     default void setPersistentData(@NotNull Data.PersistentData persistentData) {
         this.setData(Identifier.PERSISTENT_DATA, persistentData);
     }
+
+    @NotNull
+    UUID getUuid();
 
     @NotNull
     String getUsername();
