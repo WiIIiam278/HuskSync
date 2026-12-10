@@ -36,7 +36,7 @@ import java.util.stream.Collectors;
 
 public interface DumpProvider {
 
-    @NotNull String BYTEBIN_URL = "https://bytebin.lucko.me";
+    @NotNull String BYTEBIN_URL = "https://api.pastes.dev";
     @NotNull String VIEWER_URL = "https://william278.net/dump";
 
     @NotNull
