@@ -50,6 +50,7 @@ public interface DataVersionSupplier {
 	int VERSION26_2 = 4903;
 	int VERSION26_3 = 5023;
     int VERSION26_4 = 5136;
+    int VERSION26_4_1 = 5141;
 
     /**
      * Returns the data version for a Minecraft version
@@ -84,7 +85,8 @@ public interface DataVersionSupplier {
 			case "26.2" -> VERSION26_2;
 			case "26.3" -> VERSION26_3;
             case "26.4" -> VERSION26_4;
-			default -> VERSION26_4; // Latest supported version
+            case "26.4.1" -> VERSION26_4_1;
+			default -> VERSION26_4_1; // Latest supported version
         };
     }
 

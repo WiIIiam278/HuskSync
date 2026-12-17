@@ -59,6 +59,7 @@ jobs:
             fabric-26.2
             fabric-26.3
             fabric-26.4
+            fabric-26.4.1
             paper-1.21.1
             paper-1.21.4
             paper-1.21.5
@@ -69,6 +70,7 @@ jobs:
             paper-26.2
             paper-26.3
             paper-26.4
+            paper-26.4.1
           distro-groups: |
             fabric
             fabric
@@ -80,6 +82,8 @@ jobs:
             fabric
             fabric
             fabric
+            fabric
+            paper
             paper
             paper
             paper
@@ -101,6 +105,7 @@ jobs:
             Fabric 26.2
             Fabric 26.3
             Fabric 26.4
+            Fabric 26.4.1
             Paper 1.21.1
             Paper 1.21.4
             Paper 1.21.5
@@ -111,6 +116,7 @@ jobs:
             Paper 26.2
             Paper 26.3
             Paper 26.4
+            Paper 26.4.1
           files: |
             target/HuskSync-Fabric-${{ env.version_name }}+mc.1.21.1.jar
             target/HuskSync-Fabric-${{ env.version_name }}+mc.1.21.4.jar
@@ -122,6 +128,7 @@ jobs:
             target/HuskSync-Fabric-${{ env.version_name }}+mc.26.2.jar
             target/HuskSync-Fabric-${{ env.version_name }}+mc.26.3.jar
             target/HuskSync-Fabric-${{ env.version_name }}+mc.26.4.jar
+            target/HuskSync-Fabric-${{ env.version_name }}+mc.26.4.1.jar
             target/HuskSync-Bukkit-${{ env.version_name }}+mc.1.21.1.jar
             target/HuskSync-Bukkit-${{ env.version_name }}+mc.1.21.4.jar
             target/HuskSync-Bukkit-${{ env.version_name }}+mc.1.21.5.jar
@@ -132,3 +139,4 @@ jobs:
             target/HuskSync-Bukkit-${{ env.version_name }}+mc.26.2.jar
             target/HuskSync-Bukkit-${{ env.version_name }}+mc.26.3.jar
             target/HuskSync-Bukkit-${{ env.version_name }}+mc.26.4.jar
+            target/HuskSync-Bukkit-${{ env.version_name }}+mc.26.4.1.jar
