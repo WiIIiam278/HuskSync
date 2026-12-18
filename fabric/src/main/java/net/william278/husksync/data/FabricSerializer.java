@@ -77,7 +77,7 @@ public abstract class FabricSerializer {
                 //#if MC<12105
                 //$$ root = StringNbtReader.parse(serialized);
                 //#else
-                root = StringNbtReader.readCompound(serialized);
+                root = SnbtParser.parse(() -> StringNbtReader.readCompound(serialized));
                 //#endif
             } catch (Throwable e) {
                 throw new DeserializationException("Failed to read item NBT from string (%s)".formatted(serialized), e);
@@ -134,7 +134,7 @@ public abstract class FabricSerializer {
                 //#if MC<12105
                 //$$ final NbtCompound items = StringNbtReader.parse(serialized);
                 //#else
-                final NbtCompound items = StringNbtReader.readCompound(serialized);
+                final NbtCompound items = SnbtParser.parse(() -> StringNbtReader.readCompound(serialized));
                 //#endif
                 return FabricData.Items.EnderChest.adapt(getItems(items, dataMcVersion, plugin));
             } catch (Throwable e) {

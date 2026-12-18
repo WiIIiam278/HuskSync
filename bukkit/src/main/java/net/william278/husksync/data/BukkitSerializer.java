@@ -73,7 +73,7 @@ public class BukkitSerializer {
         @Override
         public BukkitData.Items.Inventory deserialize(@NotNull String serialized, @NotNull Version dataMcVersion)
                 throws DeserializationException {
-            final ReadWriteNBT root = NBT.parseNBT(serialized);
+            final ReadWriteNBT root = SnbtParser.parse(() -> NBT.parseNBT(serialized));
             final ReadWriteNBT items = root.hasTag(ITEMS_TAG) ? root.getCompound(ITEMS_TAG) : null;
             return BukkitData.Items.Inventory.from(
                     items != null ? getItems(items, dataMcVersion) : new ItemStack[INVENTORY_SLOT_COUNT],
@@ -107,7 +107,7 @@ public class BukkitSerializer {
         @Override
         public BukkitData.Items.EnderChest deserialize(@NotNull String serialized, @NotNull Version dataMcVersion)
                 throws DeserializationException {
-            final ItemStack[] items = getItems(NBT.parseNBT(serialized), dataMcVersion);
+            final ItemStack[] items = getItems(SnbtParser.parse(() -> NBT.parseNBT(serialized)), dataMcVersion);
             return items == null ? BukkitData.Items.EnderChest.empty() : BukkitData.Items.EnderChest.adapt(items);
         }
 
@@ -255,7 +255,7 @@ public class BukkitSerializer {
 
         @Override
         public BukkitData.PersistentData deserialize(@NotNull String serialized) throws DeserializationException {
-            return BukkitData.PersistentData.from((NBTContainer) NBT.parseNBT(serialized));
+            return BukkitData.PersistentData.from((NBTContainer) SnbtParser.parse(() -> NBT.parseNBT(serialized)));
         }
 
         @NotNull
