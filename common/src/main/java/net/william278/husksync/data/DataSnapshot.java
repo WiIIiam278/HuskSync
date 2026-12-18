@@ -374,6 +374,10 @@ public class DataSnapshot {
         @Expose(serialize = false, deserialize = false)
         private final Map<Identifier, Data> deserialized;
 
+        // Serialized data this server couldn't deserialize, kept so it's packed again as it was
+        @Expose(serialize = false, deserialize = false)
+        private final Map<Identifier, String> unreadable = new HashMap<>();
+
         private Unpacked(@NotNull UUID id, boolean pinned, @NotNull OffsetDateTime timestamp,
                          @NotNull String saveCause, @NotNull String serverName, @NotNull Map<String, String> data,
                          @NotNull Version minecraftVersion, @NotNull String platformType, int formatVersion,
@@ -401,10 +405,12 @@ public class DataSnapshot {
                             result.put(entry.getKey(), plugin.deserializeData(
                                     entry.getKey(), entry.getValue(), getMinecraftVersion()));
                         } catch (Throwable e) {
+                            unreadable.put(entry.getKey(), entry.getValue());
                             plugin.log(Level.WARNING,
-                                    ("Failed to deserialize %s data for snapshot %s; skipping it. "
-                                            + "The data may contain invalid values (e.g. items with -Infinity NBT attributes). "
-                                            + "The player will load without this data type for this session.")
+                                    ("Failed to deserialize %s data for snapshot %s, so it will be kept as it is. "
+                                            + "It may contain something this server doesn't have (e.g. an enchantment "
+                                            + "from a plugin or data pack), or invalid values (e.g. items with -Infinity "
+                                            + "NBT attributes).")
                                             .formatted(entry.getKey(), getId()), e);
                         }
                     });
@@ -414,13 +420,15 @@ public class DataSnapshot {
         @NotNull
         @ApiStatus.Internal
         private Map<String, String> serializeData(@NotNull HuskSync plugin) {
-            return deserialized.entrySet().stream()
+            final Map<String, String> serialized = deserialized.entrySet().stream()
                     .collect(Collectors.toMap(
                             entry -> entry.getKey().toString(),
                             entry -> plugin.serializeData(entry.getKey(), entry.getValue()),
                             (a, b) -> a,
                             HashMap::new
                     ));
+            unreadable.forEach((identifier, data) -> serialized.putIfAbsent(identifier.toString(), data));
+            return serialized;
         }
 
         /**
@@ -432,6 +440,17 @@ public class DataSnapshot {
         @NotNull
         public Map<Identifier, Data> getData() {
             return deserialized;
+        }
+
+        /**
+         * Get the serialized data this server couldn't deserialize, which is packed again unchanged
+         *
+         * @return The serialized data, by identifier
+         */
+        @NotNull
+        @ApiStatus.Internal
+        public Map<Identifier, String> getUnreadableData() {
+            return unreadable;
         }
 
         /**

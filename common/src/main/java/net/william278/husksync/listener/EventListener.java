@@ -109,6 +109,7 @@ public abstract class EventListener {
         if (quitSaves.remove(user.getUuid())) {
             plugin.getDataSyncer().syncSaveUserData(user);
         }
+        plugin.getUnreadableData().remove(user.getUuid()); // The save above takes its snapshot first
     }
 
     /**
