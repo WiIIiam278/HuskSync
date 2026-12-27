@@ -22,9 +22,11 @@ package net.william278.husksync.sync;
 import net.william278.husksync.HuskSync;
 import net.william278.husksync.data.DataSnapshot;
 import net.william278.husksync.user.OnlineUser;
+import net.william278.husksync.user.User;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class LockstepDataSyncer extends DataSyncer {
 
@@ -75,19 +77,45 @@ public class LockstepDataSyncer extends DataSyncer {
     }
 
     @Override
+    protected boolean isDataHeldElsewhere(@NotNull OnlineUser user) {
+        return getRedis().getUserCheckedOut(user)
+                .filter(server -> !server.equals(plugin.getServerName()))
+                .isPresent();
+    }
+
+    // Take over the checkout, otherwise every further server switch would wait for the unresponsive server as well
+    @Override
+    protected void onHeldDataTimeout(@NotNull OnlineUser user) {
+        getRedis().setUserCheckedOut(user, true);
+    }
+
+    // Hands the snapshot over through Redis before writing it to the database: the write can take longer than the next
+    // server waits, and that server would then load an older snapshot
+    @Override
     public void syncSaveUserData(@NotNull OnlineUser onlineUser) {
+        final AtomicBoolean handedOver = new AtomicBoolean();
         takeSnapshotAndSave(
                 onlineUser, DataSnapshot.SaveCause.DISCONNECT,
                 (user, data) -> {
-                    if (!getRedis().setUserData(user, data)) {
+                    if (getRedis().setUserData(user, data)) {
+                        handedOver.set(true);
+                        checkIn(user);
+                    }
+                },
+                (user, data) -> {
+                    if (!handedOver.get()) {
                         // Cached Redis snapshot may be stale, so clear the LATEST_SNAPSHOT key
                         // Next login uses a database snapshot, see applyLatestSnapshot()
                         getRedis().clearUserData(user);
+                        checkIn(user);
                     }
-                    getRedis().setUserCheckedOut(user, false);
-                    plugin.unlockPlayer(user.getUuid());
                 }
         );
+    }
+
+    private void checkIn(@NotNull User user) {
+        getRedis().setUserCheckedOut(user, false);
+        plugin.unlockPlayer(user.getUuid());
     }
 
 }
