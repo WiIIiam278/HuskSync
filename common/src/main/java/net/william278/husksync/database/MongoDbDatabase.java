@@ -333,7 +333,8 @@ public class MongoDbDatabase extends Database {
 
     @Blocking
     @Override
-    protected void rotateLatestSnapshot(@NotNull User user, @NotNull OffsetDateTime within) {
+    protected void rotateReplacedSnapshot(@NotNull User user, @NotNull DataSnapshot.Packed latest,
+                                          @NotNull OffsetDateTime within) {
         try {
             Document filter = new Document("player_uuid", user.getUuid()).append("pinned", false);
             Document sort = new Document("timestamp", 1); // 1 = Ascending
@@ -345,7 +346,10 @@ public class MongoDbDatabase extends Database {
                 final OffsetDateTime timestamp = OffsetDateTime.ofInstant(
                         Instant.ofEpochMilli((long) doc.get("timestamp")), TimeZone.getDefault().toZoneId()
                 );
-                if (timestamp.isAfter(within)) {
+                if (timestamp.isAfter(latest.getTimestamp())) {
+                    return;
+                }
+                if (timestamp.isAfter(within) && !latest.getId().equals(doc.get("version_uuid"))) {
                     mongoCollectionHelper.deleteDocument(userDataTable, doc);
                     return;
                 }
@@ -357,7 +361,7 @@ public class MongoDbDatabase extends Database {
 
     @Blocking
     @Override
-    protected void createSnapshot(@NotNull User user, @NotNull DataSnapshot.Packed data) {
+    protected boolean createSnapshot(@NotNull User user, @NotNull DataSnapshot.Packed data) {
         try {
             Document doc = new Document("player_uuid", user.getUuid())
                     .append("version_uuid", data.getId())
@@ -366,9 +370,11 @@ public class MongoDbDatabase extends Database {
                     .append("pinned", data.isPinned())
                     .append("data", new Binary(data.asBytes(plugin)));
             mongoCollectionHelper.insertDocument(userDataTable, doc);
+            return true;
         } catch (MongoException e) {
             plugin.log(Level.SEVERE, "Failed to set user data in the database", e);
         }
+        return false;
     }
 
     @Blocking
