@@ -40,6 +40,7 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.logging.Level;
 import java.util.stream.Collectors;
 
 @Getter
@@ -81,6 +82,18 @@ public class BukkitEventListener extends EventListener implements BukkitJoinEven
     public void handlePluginDisable() {
         super.handlePluginDisable();
         lockedHandler.onDisable();
+    }
+
+    // The server only closes menus after plugins are disabled, dropping their items once the save has been made
+    @Override
+    protected void prepareShutdownSave(@NotNull OnlineUser user) {
+        final Player player = ((BukkitUser) user).getPlayer();
+        try {
+            player.closeInventory();
+            returnHeldItems(player);
+        } catch (Throwable e) {
+            plugin.log(Level.WARNING, "Failed to return held items to " + player.getName() + " before shutdown", e);
+        }
     }
 
     @NotNull
@@ -126,7 +139,7 @@ public class BukkitEventListener extends EventListener implements BukkitJoinEven
         if (items.isEmpty()) {
             return;
         }
-        plugin.debug("Returning " + items + " to " + player.getName() + "'s inventory on quit");
+        plugin.debug("Returning " + items + " to " + player.getName() + "'s inventory");
         player.getInventory().addItem(items.toArray(ItemStack[]::new)).values()
                 .forEach(item -> player.getWorld().dropItem(player.getLocation(), item));
     }

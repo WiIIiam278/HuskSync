@@ -155,6 +155,7 @@ public abstract class EventListener {
         plugin.getOnlineUsers().stream()
                 .filter(user -> !plugin.isLocked(user.getUuid()) && !user.isNpc())
                 .forEach(user -> {
+                    prepareShutdownSave(user);
                     plugin.lockPlayer(user.getUuid());
                     plugin.getDataSyncer().saveCurrentUserData(user, DataSnapshot.SaveCause.SERVER_SHUTDOWN);
                 });
@@ -165,6 +166,14 @@ public abstract class EventListener {
         // - WORLD_SAVE saves still in queue
         // These saves run asynchronously and must complete before closing DB/Redis connections
         plugin.getDataSyncer().awaitPendingSaves();
+    }
+
+    /**
+     * Called for each online user on shutdown, before their data is saved
+     *
+     * @param user The user about to be saved
+     */
+    protected void prepareShutdownSave(@NotNull OnlineUser user) {
     }
 
     /**
