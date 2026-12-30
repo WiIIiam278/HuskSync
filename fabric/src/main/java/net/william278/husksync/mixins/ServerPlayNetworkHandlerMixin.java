@@ -32,6 +32,7 @@ import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
 import net.william278.husksync.event.ItemDropCallback;
 import net.william278.husksync.event.PlayerCommandCallback;
+import net.william278.husksync.event.PlayerQuitCallback;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -114,6 +115,13 @@ public abstract class ServerPlayNetworkHandlerMixin {
         if (result == ActionResult.FAIL) {
             ci.cancel();
         }
+    }
+
+    // Fabric's DISCONNECT event usually fires on a Netty thread, so handle quits here, on the server thread,
+    // before the player is marked as disconnected and removed from the player list
+    @Inject(method = "onDisconnected", at = @At("HEAD"))
+    public void onDisconnected(CallbackInfo ci) {
+        PlayerQuitCallback.EVENT.invoker().quit(player);
     }
 
 }

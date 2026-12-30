@@ -66,7 +66,7 @@ public class FabricEventListener extends EventListener implements LockedHandler 
 
     public void registerEvents() {
         ServerPlayConnectionEvents.JOIN.register(this::handlePlayerJoin);
-        ServerPlayConnectionEvents.DISCONNECT.register(this::handlePlayerQuit);
+        PlayerQuitCallback.EVENT.register(this::handlePlayerQuit);
         ServerPlayerEvents.AFTER_RESPAWN.register(this::handlePlayerRespawn);
         WorldSaveCallback.EVENT.register(this::handleWorldSave);
         PlayerDeathDropsCallback.EVENT.register(this::handlePlayerDeathDrops);
@@ -90,11 +90,11 @@ public class FabricEventListener extends EventListener implements LockedHandler 
         handlePlayerJoin(user);
     }
 
-    private void handlePlayerQuit(@NotNull ServerPlayNetworkHandler handler, @NotNull MinecraftServer server) {
-        ((FabricHuskSync) plugin).getPlayerMap().remove(handler.player.getUuid());
-        final OnlineUser user = FabricUser.adapt(handler.player, plugin);
+    private void handlePlayerQuit(@NotNull ServerPlayerEntity player) {
+        ((FabricHuskSync) plugin).getPlayerMap().remove(player.getUuid());
+        final OnlineUser user = FabricUser.adapt(player, plugin);
         if (!user.isLocked()) {
-            handler.player.closeHandledScreen();
+            player.closeHandledScreen();
         }
         handlePlayerQuit(user); // Mark disconnecting, lock, mark for saving
         saveOnPlayerQuit(user); // Take snapshot and save, if marked above
