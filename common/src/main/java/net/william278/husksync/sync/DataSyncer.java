@@ -71,6 +71,9 @@ public abstract class DataSyncer {
     private static final long REDIS_SNAPSHOT_MAX_POLL_TICK_DELAY = 10;
     // How long to poll before falling back to the database. Must be kept equal to the staleness threshold
     private static final long REDIS_SNAPSHOT_MAX_POLL_TICKS = 20 * REDIS_SNAPSHOT_STALE_THRESHOLD_SECONDS;
+    // How long to poll while another server still holds the user's data. That server may be frozen, and the database
+    // does not have their latest snapshot until it saves, so falling back early would roll the player back
+    private static final long HELD_DATA_MAX_POLL_TICKS = 20 * 30;
 
     // Save causes triggered by shutdown which if not written correctly may cause rollbacks and duplication.
     // Preferred over a Redis snapshot older than REDIS_SNAPSHOT_STALE_THRESHOLD_SECONDS upon player rejoin.
@@ -159,7 +162,7 @@ public abstract class DataSyncer {
         }
         // Any other saves can take their snapshot on the HuskSync save thread
         // N.B. these other saves can be dropped if the user disconnects first
-        return runTrackedAsync(onlineUser, () -> saveData(onlineUser, onlineUser.createSnapshot(cause), after, true));
+        return runTrackedAsync(onlineUser, () -> saveData(onlineUser, onlineUser.createSnapshot(cause), null, after, true));
     }
 
     // TODO - consider making these various 'save' method names and their flow clearer for future maintainers
@@ -185,6 +188,19 @@ public abstract class DataSyncer {
     protected CompletableFuture<Void> takeSnapshotAndSave(@NotNull OnlineUser onlineUser,
                                                           @NotNull DataSnapshot.SaveCause cause,
                                                           @Nullable BiConsumer<User, DataSnapshot.Packed> after) {
+        return takeSnapshotAndSave(onlineUser, cause, null, after);
+    }
+
+    /**
+     * As {@link #takeSnapshotAndSave(OnlineUser, DataSnapshot.SaveCause, BiConsumer)}, also running {@code before}
+     * once the snapshot is final and just before it's written to the database.
+     *
+     * @param before a consumer to run before the (possibly slow) database write, or {@code null}
+     */
+    protected CompletableFuture<Void> takeSnapshotAndSave(@NotNull OnlineUser onlineUser,
+                                                          @NotNull DataSnapshot.SaveCause cause,
+                                                          @Nullable BiConsumer<User, DataSnapshot.Packed> before,
+                                                          @Nullable BiConsumer<User, DataSnapshot.Packed> after) {
         final DataSnapshot.Packed data;
         final boolean eventFired;
         final boolean cancelled;
@@ -204,9 +220,9 @@ public abstract class DataSyncer {
         // event is due (e.g. shutdown saves), or first dispatches an event that couldn't be fired on the calling thread
         return runTrackedAsync(onlineUser, () -> {
             if (eventFired) {
-                addSnapshotToDatabase(onlineUser, data, after, false);
+                addSnapshotToDatabase(onlineUser, data, before, after, false);
             } else {
-                saveData(onlineUser, data, after); // saveData() will fire the event, if it should be fired
+                saveData(onlineUser, data, before, after, false); // saveData() will fire the event, if it should be fired
             }
         });
     }
@@ -227,19 +243,20 @@ public abstract class DataSyncer {
     @Blocking
     public void saveData(@NotNull User user, @NotNull DataSnapshot.Packed data,
                          @Nullable BiConsumer<User, DataSnapshot.Packed> after) {
-        saveData(user, data, after, false);
+        saveData(user, data, null, after, false);
     }
 
     @Blocking
     private void saveData(@NotNull User user, @NotNull DataSnapshot.Packed data,
+                          @Nullable BiConsumer<User, DataSnapshot.Packed> before,
                           @Nullable BiConsumer<User, DataSnapshot.Packed> after, boolean dropIfDisconnected) {
         if (!shouldFireDataSaveEvent(data)) {
-            addSnapshotToDatabase(user, data, after, dropIfDisconnected);
+            addSnapshotToDatabase(user, data, before, after, dropIfDisconnected);
             return;
         }
         plugin.fireEvent(
                 plugin.getDataSaveEvent(user, data),
-                (event) -> addSnapshotToDatabase(user, data, after, dropIfDisconnected)
+                (event) -> addSnapshotToDatabase(user, data, before, after, dropIfDisconnected)
         );
     }
 
@@ -269,6 +286,7 @@ public abstract class DataSyncer {
     // The save gets dropped if the user has left by its turn, as the save made then is newer.
     @Blocking
     private void addSnapshotToDatabase(@NotNull User user, @NotNull DataSnapshot.Packed data,
+                                       @Nullable BiConsumer<User, DataSnapshot.Packed> before,
                                        @Nullable BiConsumer<User, DataSnapshot.Packed> after, boolean dropIfDisconnected) {
         runWithSaveLock(user, () -> {
             if (dropIfDisconnected && hasDisconnected(user)) {
@@ -278,6 +296,9 @@ public abstract class DataSyncer {
             }
             plugin.debug(String.format("[%s] Saving data (save cause: %s, timestamp: %s, id: %s)",
                     user.getName(), data.getSaveCause(), data.getTimestamp(), data.getId()));
+            if (before != null) {
+                before.accept(user, data);
+            }
             persistSnapshot(user, data);
             if (dropIfDisconnected && hasDisconnected(user)) {
                 plugin.debug(String.format("[%s] Not setting Redis data as they've left (save cause: %s)",
@@ -423,6 +444,17 @@ public abstract class DataSyncer {
         pollForRedisData(user, completionSupplier, 0L, 0L, 0L, 1L);
     }
 
+    // Whether another server still holds the user's data, and so has yet to save their latest snapshot
+    @Blocking
+    protected boolean isDataHeldElsewhere(@NotNull OnlineUser user) {
+        return false;
+    }
+
+    // Called when another server held the user's data for too long, before falling back to the database
+    @Blocking
+    protected void onHeldDataTimeout(@NotNull OnlineUser user) {
+    }
+
     // Polls for data, rescheduling with a growing delay if not found (capped at REDIS_SNAPSHOT_MAX_POLL_TICK_DELAY).
     private void pollForRedisData(@NotNull OnlineUser user, @NotNull Supplier<Boolean> completionSupplier,
                                   long elapsedTicks, long previousTickDelay, long currentTickDelay, long attempt) {
@@ -433,7 +465,19 @@ public abstract class DataSyncer {
 
             // Timeout if plugin is disabling or the max number of ticks to wait has been reached
             final long ticksSoFar = elapsedTicks + currentTickDelay;
-            if (plugin.isDisabling() || ticksSoFar > REDIS_SNAPSHOT_MAX_POLL_TICKS) {
+            final boolean heldTooLong = ticksSoFar > HELD_DATA_MAX_POLL_TICKS;
+            // Read before checking Redis: were their data released in between, the database would not have it yet
+            final boolean released = ticksSoFar > REDIS_SNAPSHOT_MAX_POLL_TICKS && !isDataHeldElsewhere(user);
+            if (!plugin.isDisabling() && !heldTooLong && completionSupplier.get()) {
+                return;
+            }
+            if (plugin.isDisabling() || heldTooLong || released) {
+                if (heldTooLong) {
+                    plugin.log(Level.WARNING, ("Another server didn't release %s's data within %s seconds; loading "
+                            + "their latest database snapshot, which may be out of date").formatted(
+                            user.getName(), HELD_DATA_MAX_POLL_TICKS / 20));
+                    onHeldDataTimeout(user);
+                }
                 plugin.debug(String.format("[%s] Redis timed out after %s attempts; setting from database",
                         user.getName(), attempt));
                 setUserFromDatabase(user);
@@ -441,11 +485,9 @@ public abstract class DataSyncer {
             }
 
             // If unable to find Redis data thus far, poll again with a growing Fibonacci delay to slowly back off
-            if (!completionSupplier.get()) {
-                final long nextDelayTicks = currentTickDelay == 0 ? 1 : 
+            final long nextDelayTicks = currentTickDelay == 0 ? 1 :
                     Math.min(REDIS_SNAPSHOT_MAX_POLL_TICK_DELAY, previousTickDelay + currentTickDelay);
-                pollForRedisData(user, completionSupplier, ticksSoFar, currentTickDelay, nextDelayTicks, attempt + 1);
-            }
+            pollForRedisData(user, completionSupplier, ticksSoFar, currentTickDelay, nextDelayTicks, attempt + 1);
         }, currentTickDelay);
     }
 
