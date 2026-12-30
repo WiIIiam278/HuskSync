@@ -191,10 +191,13 @@ public abstract class Database {
     /**
      * Save user data to the database, doing the following (in order):
      * <ol>
-     *     <li>Delete their most recent snapshot, if it was created before the backup frequency time</li>
      *     <li>Create the snapshot</li>
+     *     <li>Delete the snapshot it replaces, if that was created within the backup frequency time</li>
      *     <li>Rotate snapshot backups</li>
      * </ol>
+     * The snapshot is written first: were the old one deleted before a write that is slow or fails, a server reading
+     * the database meanwhile would load a backup that is hours old. If the write fails, nothing is deleted.
+     * <p>
      * This is an expensive blocking method and should be run off the main thread.
      *
      * @param user     The user to add data for
@@ -204,11 +207,13 @@ public abstract class Database {
      */
     @Blocking
     public void addSnapshot(@NotNull User user, @NotNull DataSnapshot.Packed snapshot) {
+        if (!this.createSnapshot(user, snapshot)) {
+            return;
+        }
         final int backupFrequency = plugin.getSettings().getSynchronization().getSnapshotBackupFrequency();
         if (!snapshot.isPinned() && backupFrequency > 0) {
-            this.rotateLatestSnapshot(user, snapshot.getTimestamp().minusHours(backupFrequency));
+            this.rotateReplacedSnapshot(user, snapshot, snapshot.getTimestamp().minusHours(backupFrequency));
         }
-        this.createSnapshot(user, snapshot);
         this.rotateSnapshots(user);
     }
 
@@ -230,24 +235,29 @@ public abstract class Database {
     }
 
     /**
-     * Deletes the most recent data snapshot by the given {@link User user}
+     * Deletes the data snapshot of the given {@link User user} that a newly written one replaces
      * The snapshot must have been created after {@link OffsetDateTime time} and NOT be pinned
      * Facilities the backup frequency feature, reducing redundant snapshots from being saved longer than needed
+     * <p>
+     * A snapshot newer than the written one is never deleted: saves of different servers may arrive out of order.
      *
      * @param user   The user to delete a snapshot for
+     * @param latest The snapshot that has just been written, which is kept
      * @param within The time to delete a snapshot after
      */
     @Blocking
-    protected abstract void rotateLatestSnapshot(@NotNull User user, @NotNull OffsetDateTime within);
+    protected abstract void rotateReplacedSnapshot(@NotNull User user, @NotNull DataSnapshot.Packed latest,
+                                                   @NotNull OffsetDateTime within);
 
     /**
      * <b>Internal</b> - Create user data in the database
      *
      * @param user The user to add data for
      * @param data The {@link DataSnapshot} to set.
+     * @return whether the snapshot was written
      */
     @Blocking
-    protected abstract void createSnapshot(@NotNull User user, @NotNull DataSnapshot.Packed data);
+    protected abstract boolean createSnapshot(@NotNull User user, @NotNull DataSnapshot.Packed data);
 
     /**
      * Update a saved {@link DataSnapshot} by given version UUID

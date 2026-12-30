@@ -421,20 +421,23 @@ public class PostgresDatabase extends Database {
 
     @Blocking
     @Override
-    protected void rotateLatestSnapshot(@NotNull User user, @NotNull OffsetDateTime within) {
+    protected void rotateReplacedSnapshot(@NotNull User user, @NotNull DataSnapshot.Packed latest,
+                                          @NotNull OffsetDateTime within) {
         try (Connection connection = getConnection()) {
             try (PreparedStatement statement = connection.prepareStatement(formatStatementTables("""
                     DELETE FROM %user_data_table%
-                    WHERE player_uuid=? AND timestamp = (
-                       SELECT timestamp
+                    WHERE player_uuid=? AND version_uuid = (
+                       SELECT version_uuid
                        FROM %user_data_table%
-                       WHERE player_uuid=? AND timestamp > ? AND pinned=FALSE
+                       WHERE player_uuid=? AND version_uuid<>? AND timestamp > ? AND timestamp <= ? AND pinned=FALSE
                        ORDER BY timestamp ASC
                        LIMIT 1
                     );"""))) {
                 statement.setObject(1, user.getUuid());
                 statement.setObject(2, user.getUuid());
-                statement.setTimestamp(3, Timestamp.from(within.toInstant()));
+                statement.setObject(3, latest.getId());
+                statement.setTimestamp(4, Timestamp.from(within.toInstant()));
+                statement.setTimestamp(5, Timestamp.from(latest.getTimestamp().toInstant()));
                 statement.executeUpdate();
             }
         } catch (SQLException e) {
@@ -444,7 +447,7 @@ public class PostgresDatabase extends Database {
 
     @Blocking
     @Override
-    protected void createSnapshot(@NotNull User user, @NotNull DataSnapshot.Packed data) {
+    protected boolean createSnapshot(@NotNull User user, @NotNull DataSnapshot.Packed data) {
         try (Connection connection = getConnection()) {
             try (PreparedStatement statement = connection.prepareStatement(formatStatementTables("""
                     INSERT INTO %user_data_table%
@@ -456,11 +459,12 @@ public class PostgresDatabase extends Database {
                 statement.setString(4, data.getSaveCause().name());
                 statement.setBoolean(5, data.isPinned());
                 statement.setBytes(6, data.asBytes(plugin));
-                statement.executeUpdate();
+                return statement.executeUpdate() > 0;
             }
         } catch (SQLException | DataAdapter.AdaptionException e) {
             plugin.log(Level.SEVERE, "Failed to set user data in the database", e);
         }
+        return false;
     }
 
     @Blocking
